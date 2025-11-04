@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Union
 
 from dishka.integrations.fastapi import DishkaRoute, FromDishka
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -8,6 +8,8 @@ from core.config import Settings
 from core.unit_of_work import IUnitOfWork
 from core.utils.nextcloud import NextcloudUtils
 from web_api.schemas import IncomingPayload
+from web_api.schemas.cvat import CreateTaskWebhook, UpdateJobWebhook
+from web_api.services.cvat_webhook_service import CVATWebhookService
 from web_api.services.exceptions import WebhookServiceError
 from web_api.services.webhook_service import WebhookService
 from web_api.utils.path_filter import PathFilter
@@ -44,6 +46,31 @@ async def receive_nextcloud_webhook(
     logger.debug("Process webhook: {}", webhook_payload)
     try:
         await webhook_service.process_nextcloud_webhook(webhook_payload)
+    except WebhookServiceError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        ) from e
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Internal server error: {e}",
+        ) from e
+
+
+@router.post("/webhook/cvat", status_code=status.HTTP_204_NO_CONTENT)
+async def receive_cvat_webhook(
+    webhook_payload: Union[CreateTaskWebhook, UpdateJobWebhook],
+    uow: FromDishka[IUnitOfWork],
+    settings: FromDishka[Settings],
+) -> None:
+    webhook_service = CVATWebhookService(uow, settings)
+    logger.debug("Process CVAT webhook: {}", webhook_payload)
+    try:
+        if webhook_payload.event == "create:task":
+            await webhook_service.process_create_task_webhook(webhook_payload)
+        elif webhook_payload.event == "update:job":
+            await webhook_service.process_update_job_webhook(webhook_payload)
     except WebhookServiceError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

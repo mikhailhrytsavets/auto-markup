@@ -9,9 +9,9 @@ class PathFilter:
     """Фильтер webhook событий по структуре директорий: разрешены только пути
     вида base_dir/level1/level2."""
 
-    def should_process_event(self, webhook_payload: IncomingPayload, nc_directories: list[PurePosixPath]) -> bool:
+    def should_process_event(self, webhook_payload: IncomingPayload, nc_directories: str) -> bool:
         path = webhook_payload.event.node.path
-        if not self._is_path_allowed(path, nc_directories):
+        if not self._is_path_allowed(path, [PurePosixPath(d.strip()) for d in nc_directories.split(",")]):
             logger.debug("The path {} does not match the allowed directory structure", path)
             return False
         return True

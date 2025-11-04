@@ -53,10 +53,8 @@ async def name_writen(msg: types.Message, state: FSMContext) -> None:
     name = msg.text
     await state.update_data(name=name)
     text = as_list(Bold("🔹 Регистрация"), Text("Введите ваш логин в CVAT"))
-    kb = InlineKeyboardBuilder()
-    kb.button(text="Пропустить", callback_data="skip_cvat")
     await state.set_state(RegistrationState.waiting_for_cvat_login)
-    await msg.answer(**text.as_kwargs(), reply_markup=kb.as_markup())
+    await msg.answer(**text.as_kwargs())
 
 
 async def cvat_writen(msg: types.Message, state: FSMContext) -> None:
@@ -67,19 +65,6 @@ async def cvat_writen(msg: types.Message, state: FSMContext) -> None:
     kb.button(text="🔁 Ввести заново", callback_data="reenter")
     await state.set_state(RegistrationState.waiting_for_confirmation)
     await msg.answer(**text.as_kwargs(), reply_markup=kb.adjust(1).as_markup())
-
-
-async def cvat_skiped(cq: types.CallbackQuery, state: FSMContext) -> None:
-    if TYPE_CHECKING:
-        assert isinstance(cq.message, types.Message)
-    state_data = await state.update_data(cvat_login="-")
-    text = get_confirmation_text(state_data)
-    kb = InlineKeyboardBuilder()
-    kb.button(text="✅ Подтвердить", callback_data="confirm")
-    kb.button(text="🔁 Ввести заново", callback_data="reenter")
-    reply_markup = cast("types.InlineKeyboardMarkup", kb.adjust(1).as_markup())
-    await state.set_state(RegistrationState.waiting_for_confirmation)
-    await cq.message.edit_text(**text.as_kwargs(), reply_markup=reply_markup)
 
 
 def get_confirmation_text(state_data: dict[str, Any]) -> Text:
@@ -111,7 +96,7 @@ async def confirmed(
                     "tg_id": cq.from_user.id,
                     "role": state_data["user_type"],
                     "name": state_data["name"],
-                    "cvat_login": state_data["cvat_login"] if state_data["cvat_login"] != "-" else None,
+                    "cvat_login": state_data["cvat_login"],
                     "tg_username": cq.from_user.username,
                 },
             )
@@ -144,7 +129,6 @@ def register_handlers(dp: Dispatcher) -> None:
     router.message.register(command_start_deep_link, CommandStart(deep_link=True))
     router.message.register(name_writen, F.text, RegistrationState.waiting_for_name)
     router.message.register(cvat_writen, F.text, RegistrationState.waiting_for_cvat_login)
-    router.callback_query.register(cvat_skiped, F.data == "skip_cvat", RegistrationState.waiting_for_cvat_login)
     router.callback_query.register(reenter, F.data == "reenter", RegistrationState.waiting_for_confirmation)
     router.callback_query.register(confirmed, F.data == "confirm", RegistrationState.waiting_for_confirmation)
     dp.include_router(router)
